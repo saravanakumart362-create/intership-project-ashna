@@ -1,0 +1,15 @@
+build/
+*.vcd
+*.vvp
+# Vivado
+*.jou
+*.log
+*.str
+.Xil/
+xsim.dir/
+webtalk*
+usage_statistics_webtalk.*
+# simulation output
+sim/results.txt
+sim/setup_log.txt
+sim/view_log.txt

@@ -1,0 +1,73 @@
+[*] GTKWave view for RV32-CAN-SoC (opened by view_waves.bat)
+[dumpfile] "tb_soc.vcd"
+[timestart] 0
+[size] 1600 900
+[pos] -1 -1
+[sst_width] 260
+[signals_width] 320
+[sst_expanded] 1
+@200
+-Clock and reset
+@28
+tb_soc.clk
+tb_soc.rst
+@200
+-IF / ID: fetch and decode
+@22
+tb_soc.dut.u_core.pc_f[31:0]
+tb_soc.dut.u_core.pc_d[31:0]
+tb_soc.dut.u_core.instr_d[31:0]
+@28
+tb_soc.dut.u_core.valid_d
+@200
+-Hazard unit
+@28
+tb_soc.dut.u_core.stall_d
+tb_soc.dut.u_core.redirect_e
+@22
+tb_soc.dut.u_core.target_e[31:0]
+@28
+tb_soc.dut.u_core.fwd_a_m
+tb_soc.dut.u_core.fwd_a_w
+tb_soc.dut.u_core.fwd_b_m
+tb_soc.dut.u_core.fwd_b_w
+@200
+-EX: execute
+@22
+tb_soc.dut.u_core.pc_e[31:0]
+@28
+tb_soc.dut.u_core.valid_e
+@22
+tb_soc.dut.u_core.alu_y[31:0]
+@200
+-MEM: data bus
+@28
+tb_soc.dut.u_core.dmem_we
+@22
+tb_soc.dut.u_core.dmem_addr[31:0]
+tb_soc.dut.u_core.dmem_wdata[31:0]
+@200
+-WB: write-back
+@28
+tb_soc.dut.u_core.valid_w
+tb_soc.dut.u_core.reg_write_w
+@24
+tb_soc.dut.u_core.rd_w[4:0]
+@22
+tb_soc.dut.u_core.wb_data[31:0]
+@200
+-CAN CRC-15 accelerator
+@28
+tb_soc.dut.u_crc.busy
+@24
+tb_soc.dut.u_crc.remaining[5:0]
+@22
+tb_soc.dut.u_crc.crc[14:0]
+@200
+-UART and counters
+@28
+tb_soc.dut.uart_tx
+@24
+tb_soc.dut.instret_cnt[31:0]
+@28
+tb_soc.dut.sim_done
