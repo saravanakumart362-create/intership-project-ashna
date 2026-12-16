@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RV32 CAN SoC demo</title>
+<meta name="claude:search" content="An interactive, cycle-accurate simulator of a 5-stage RISC-V RV32I system-on-chip with a CAN CRC-15 hardware accelerator, running its real firmware in the browser. Run, pause and single-step the pipeline, watch stalls, forwarding and flushes, read the UART terminal, edit CAN frames and watch the accelerator compute the CRC clock by clock. Looks like a technical paper with a live block diagram, serial terminal, pipeline chart and a waveform viewer similar to GTKWave.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Spectral:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#e9eaf4);--mute:light-dark(#586073,#9ca2b8);
+--line:light-dark(#dcdfe7,#2a2e46);--panel:light-dark(#f3f4f8,#141629);--panel2:light-dark(#e6e8f0,#1f2239);
+--acc:light-dark(#1d2bd8,#8e97ff);--acc-ink:light-dark(#ffffff,#0d0e18);--accs:light-dark(#e4e7ff,#222759);
+--warn:light-dark(#b45309,#f3a75c);--warns:light-dark(#fcefdc,#3b2a15);
+--bad:light-dark(#c11f26,#ff8a8a);--bads:light-dark(#fde5e5,#421c22);
+--data:light-dark(#0f766e,#4fd1c5);
+--term:#0b0c15;--termink:#e3e5f1;--led:#41e072;
+--serif:Spectral,Georgia,'Times New Roman',serif;--sans:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;--mono:'JetBrains Mono',ui-monospace,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);overflow-x:clip}
+h1,h2,h3{font-family:var(--serif);font-weight:500;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,52px);max-width:20ch}
+h2{font-size:clamp(28px,3.4vw,40px);max-width:24ch}
+h3{font-size:21px;line-height:1.2;margin-bottom:8px}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:18px;margin-top:14px;max-width:62ch}
+.mute{color:var(--mute)}
+small,.small{font-size:14px}
+code,pre,.mono{font-family:var(--mono);font-size:14px}
+code{overflow-wrap:anywhere}
+pre,.scroll{overflow-x:auto}
+a{color:var(--acc)}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.alt{background:var(--panel)}
+.wrap{max-width:1240px;margin:0 auto}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px 32px;margin-bottom:20px}
+.head p{margin:12px 0 0}
+nav{display:flex;align-items:center;gap:8px 28px;padding:0 max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+nav b{font-family:var(--serif);font-weight:600;font-size:19px;white-space:nowrap}
+nav .scroll{display:flex;gap:22px}
+nav a{color:var(--ink);text-decoration:none;font-size:15px;white-space:nowrap;padding:14px 0;flex:none}
+nav a:hover{color:var(--acc)}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:5}}
+
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--acc)}
+button.pri{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-weight:500;min-width:92px}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+select{max-width:100%}
+select,input[type=text]{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+input[type=text][aria-invalid=true]{border-color:var(--bad);background:var(--bads)}
+input[type=range]{accent-color:var(--acc);width:150px;min-height:44px}
+label.ck{display:inline-flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+label.ck input{width:20px;height:20px;accent-color:var(--acc)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;vertical-align:middle}
+.seg label{position:relative;display:block}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg span{display:grid;place-items:center;min-width:44px;min-height:42px;padding:0 10px;cursor:pointer;font-size:15px}
+.seg label+label span{border-left:1px solid var(--line)}
+.seg input:checked+span{background:var(--acc);color:var(--acc-ink)}
+.seg input:focus-visible+span{outline:3px solid var(--acc);outline-offset:-3px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.field{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:15px}
+.field>span:first-child{color:var(--mute)}
+.ctl{display:grid;gap:12px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.ctl .opts{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}
+
+/* first screen: live SoC */
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:22px;margin-top:18px}
+@media(max-width:980px){.hero{grid-template-columns:minmax(0,1fr)}}
+.stats{display:flex;flex-wrap:wrap;gap:4px 22px;font-size:14px;color:var(--mute)}
+.stats b{color:var(--ink);font:500 15px var(--mono)}
+.badge{display:inline-block;padding:2px 10px;border-radius:99px;font-size:14px;background:var(--warns);color:var(--warn)}
+.badge.ok{background:var(--accs);color:var(--acc)}
+.badge.bad{background:var(--bads);color:var(--bad)}
+.soc{display:grid;grid-template-columns:minmax(0,1.5fr) 30px minmax(0,1fr);grid-template-areas:"imem bus per" "core bus per";grid-template-rows:auto 1fr;row-gap:12px}
+.blk{--h:0;position:relative;border:1.5px solid color-mix(in srgb,var(--acc) calc(var(--h)*100%),var(--line));background:color-mix(in srgb,var(--acc) calc(var(--h)*14%),var(--bg));border-radius:10px;padding:9px 11px;transition:background .12s,border-color .12s}
+.blk b{font-weight:600;font-size:15px}
+.blk .a{font:13px var(--mono);color:var(--mute);margin-left:6px}
+.blk .v{font:13px/1.45 var(--mono);display:block;margin-top:3px;white-space:pre-wrap;overflow-wrap:anywhere}
+.imem{grid-area:imem}
+.imem::after{content:'';position:absolute;left:44px;top:100%;height:12px;border-left:2px solid color-mix(in srgb,var(--acc) calc(var(--h)*100%),var(--line))}
+.core{grid-area:core;--h:0;display:flex;flex-direction:column}
+.core::after{content:'';position:absolute;left:100%;top:50%;width:13px;border-top:2px solid var(--line)}
+.bus{grid-area:bus;position:relative}
+.bus::before{content:'';position:absolute;left:12px;top:6px;bottom:6px;width:6px;border-radius:3px;background:var(--panel2)}
+.bus span{position:absolute;left:0;top:50%;transform:translate(-2px,-50%) rotate(180deg);writing-mode:vertical-rl;font-size:13px;color:var(--mute);background:var(--bg);padding:6px 0;white-space:nowrap}
+.per{grid-area:per;display:grid;gap:8px}
+.per .blk::before{content:'';position:absolute;right:100%;top:22px;width:13px;border-top:2px solid color-mix(in srgb,var(--acc) calc(var(--h)*100%),var(--line))}
+@media(max-width:600px){
+ .soc{grid-template-columns:minmax(0,1fr);grid-template-areas:"imem" "core" "bus" "per";row-gap:10px}
+ .core::after,.per .blk::before{display:none}
+ .bus{height:28px}.bus::before{left:6px;right:6px;top:11px;bottom:auto;height:6px;width:auto}
+ .bus span{writing-mode:horizontal-tb;transform:translate(-50%,-50%);left:50%;padding:0 8px}
+ .per{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.stages{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:10px 0 8px}
+.st{border-radius:8px;background:var(--panel);padding:7px 5px;text-align:center;border:1.5px solid transparent;font-family:var(--mono)}
+.st i{font:600 13px var(--sans);font-style:normal;display:block}
+.st code{display:block;font-size:13px;color:var(--mute)}
+.st span{display:block;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st em{display:block;font-style:normal;font-size:13px;line-height:1.3;min-height:2.6em;overflow-wrap:anywhere}
+.st.bub{background:transparent;border:1.5px dashed var(--line);color:var(--mute)}
+.st.stall{border-color:var(--warn);background:var(--warns)}.st.stall em{color:var(--warn)}
+.st.flush{border-color:var(--bad);background:var(--bads)}.st.flush em{color:var(--bad)}
+.st.fwd{border-color:var(--acc);background:var(--accs)}.st.fwd em{color:var(--acc)}
+.st.br em{color:var(--acc)}
+.cs{font:13px/1.5 var(--mono);color:var(--mute);margin-top:auto}
+.cs b{color:var(--ink);font-weight:500}
+.term{background:var(--term);color:var(--termink);border-radius:12px;display:flex;flex-direction:column;overflow:hidden;border:1px solid #23263a}
+.term header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 6px 6px 14px;border-bottom:1px solid #23263a;font-size:14px;color:#a5abc4}
+.term header button{background:transparent;color:#e3e5f1;border-color:#3a3e58}
+.term pre{margin:0;padding:12px 14px;font-size:13px;line-height:1.5;height:clamp(260px,46vh,430px);overflow:auto;white-space:pre}
+.term .tb{color:#a9b0ff}
+.term .note{color:#8e94ad}
+.board{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 14px;border-top:1px solid #23263a;font-size:14px;color:#a5abc4}
+.leds{display:flex;gap:5px}
+.led{width:13px;height:13px;border-radius:50%;background:#262a3d;border:1px solid #3a3e58}
+.led.on{background:var(--led);border-color:var(--led);box-shadow:0 0 8px var(--led)}
+.result{font:14px var(--mono);padding:10px 14px;border-top:1px solid #23263a;color:#a5abc4;min-height:44px}
+.result b{color:#e3e5f1;font-weight:500}
+.result .y{color:#a9b0ff}
+
+/* pipeline */
+.pgrid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:26px;margin-top:18px}
+@media(max-width:1020px){.pgrid{grid-template-columns:minmax(0,1fr)}}
+.card{border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:14px}
+table{border-collapse:collapse}
+table.pd{border-collapse:separate;border-spacing:3px;font:13px var(--mono)}
+.pd th{font-weight:500;color:var(--mute);text-align:center;padding:2px 0}
+.pd td{min-width:52px;height:28px;text-align:center;border-radius:5px;padding:0 3px;white-space:nowrap}
+.pd td.l{text-align:left;padding-right:12px;min-width:0}
+.pd td.l code{font-size:13px;color:var(--mute);margin-right:8px}
+.pd td.s{background:var(--panel2)}
+.pd td.stall{background:var(--warns);color:var(--warn);font-weight:500}
+.pd td.flush{background:var(--bads);color:var(--bad)}
+.pd td.fwd{background:var(--accs);color:var(--acc);font-weight:500}
+.pd .now{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.pd tr.cur td.l{font-weight:500}
+.regs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 14px;font:13px var(--mono)}
+.regs div{display:flex;justify-content:space-between;gap:6px;padding:3px 6px;border-radius:4px}
+.regs span{color:var(--mute)}
+.regs .chg{background:var(--accs);color:var(--acc)}
+.wave{margin-top:22px}
+.wave canvas{display:block;width:100%;cursor:crosshair}
+.readout{font:13px var(--mono);color:var(--mute);min-height:2.9em;margin:8px 0 0;overflow-wrap:anywhere}
+.cols,.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.ci{color:var(--ink)}.cm{color:var(--mute)}.ca{color:var(--acc)}.cw{color:var(--warn)}.cb{color:var(--bad)}.cl{color:var(--line)}.cp{color:var(--panel2)}.cd{color:var(--data)}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--mute);margin:10px 0 0}
+.key span::before{content:'';display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+
+/* CRC */
+.cgrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;margin-top:18px}
+@media(max-width:980px){.cgrid{grid-template-columns:minmax(0,1fr)}}
+.fs{display:flex;flex-wrap:wrap;gap:12px 6px;margin:10px 0 18px}
+.fg small{display:block;font-size:13px;color:var(--mute);white-space:nowrap;margin-bottom:3px}
+.fg>div{display:flex}
+.bit{width:17px;height:26px;display:grid;place-items:center;font:13px var(--mono);border-top:3px solid var(--fc);background:color-mix(in srgb,var(--fc) 9%,transparent);color:var(--mute)}
+.bit.done{background:color-mix(in srgb,var(--fc) 30%,transparent);color:var(--ink)}
+.bit.cur{outline:2px solid var(--acc);outline-offset:-2px;color:var(--ink);font-weight:600}
+.lfsr{display:grid;grid-template-columns:repeat(15,minmax(0,1fr));gap:3px;max-width:520px}
+.lfsr div{display:grid;place-items:center;height:38px;font:500 16px var(--mono);border:1.5px solid var(--line);border-radius:6px}
+.lfsr div.one{background:var(--accs);color:var(--acc)}
+.lfsr div.tap{border-color:var(--acc)}
+.lfsrn{display:grid;grid-template-columns:repeat(15,minmax(0,1fr));gap:3px;max-width:520px;font:13px var(--mono);color:var(--mute);text-align:center;margin-top:3px}
+.big{font:500 clamp(30px,4vw,44px)/1 var(--mono);color:var(--acc)}
+ol.wr{list-style:none;padding:0;margin:10px 0 0;font:13px/1.5 var(--mono)}
+ol.wr li{padding:5px 10px;border-left:3px solid var(--line);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+ol.wr li.on{border-color:var(--acc);background:var(--accs)}
+ol.wr li span{color:var(--mute)}
+.ft td,.ft th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+.ft th{font-weight:500;font-size:14px;color:var(--mute)}
+.ft tr.sel td{background:var(--accs)}
+.ft input{width:100%}
+.ft .idc{width:6.5em}
+.ft .res{font:13px var(--mono);white-space:nowrap}
+.ft .ok{color:var(--acc)}.ft .no{color:var(--bad)}
+
+/* verification */
+.vgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:18px}
+@media(max-width:900px){.vgrid{grid-template-columns:minmax(0,1fr)}}
+.chk td,.chk th{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+.chk th{font-weight:500;font-size:14px;color:var(--mute)}
+.chk td.n{font:14px var(--mono);white-space:nowrap}
+.chk .ok{color:var(--acc);font-weight:600}.chk .no{color:var(--bad);font-weight:600}
+.dse{display:grid;gap:14px;margin-top:8px}
+.dse .row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.2em;gap:6px 12px;align-items:center}
+.dse .lab{font-size:15px}
+.dse .lab small{display:block;color:var(--mute)}
+.dse .bars{display:grid;gap:4px}
+.dse .tr{display:flex;align-items:center;gap:8px;font:13px var(--mono);color:var(--mute)}
+.dse .tr i{display:block;height:14px;border-radius:3px;background:var(--panel2);flex:none}
+.dse .tr i.c{background:var(--acc)}
+.dse .row.def .lab{font-weight:600}
+.dse .sp{font:500 22px var(--mono);text-align:right}
+.dse .row.def .sp{color:var(--acc)}
+.tests{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px;margin:12px 0}
+.tests div{display:flex;gap:8px;align-items:baseline;padding:6px 9px;border-radius:7px;font-size:14px;border:1px solid var(--line);color:var(--mute)}
+.tests b{font:500 13px var(--mono);min-width:1.6em}
+.tests .p{background:var(--accs);border-color:transparent;color:var(--ink)}.tests .p b{color:var(--acc)}
+.tests .f{background:var(--bads);border-color:var(--bad);color:var(--ink)}.tests .f b{color:var(--bad)}
+.muts{display:grid;gap:0}
+.out{font:14px/1.5 var(--mono);padding:10px 12px;border-radius:8px;background:var(--panel);margin-top:6px}
+.mt td,.mt th{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:15px}
+.mt th{font-weight:500;font-size:14px;color:var(--mute)}
+
+/* memory map */
+.mgrid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px;margin-top:18px}
+@media(max-width:1000px){.mgrid{grid-template-columns:minmax(0,1fr)}}
+.mm td,.mm th{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:15px}
+.mm th{font-weight:500;font-size:14px;color:var(--mute)}
+.mm td:first-child,.mm td.live{font:13px var(--mono);white-space:nowrap}
+.mm td.live{color:var(--acc)}
+.log{font:13px/1.6 var(--mono);margin:0;padding:0;list-style:none;max-height:520px;overflow:auto}
+.log li{display:grid;grid-template-columns:6.5em 1.4em 8.6em minmax(0,1fr);gap:6px;padding:2px 0;border-bottom:1px solid var(--line)}
+.log .w{color:var(--acc)}
+.log span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+footer{padding:28px max(5vw,16px) 40px;border-top:1px solid var(--line);font-size:15px;color:var(--mute)}
+footer p{max-width:90ch}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0!important;padding:3px 0!important;padding-inline-start:8em!important;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute);font:13px var(--sans)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){.blk{transition:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<nav>
+  <b>RV32-CAN-SoC</b>
+  <div class="scroll">
+    <a href="#system">System</a><a href="#pipeline">Pipeline</a><a href="#crc">CRC accelerator</a><a href="#verify">Verification</a><a href="#memory-map">Memory map</a>
+  </div>
+</nav>
+
+<section class="band" id="system">
+<div class="wrap">
+  <h1>RV32-CAN-SoC, running in your browser</h1>
+  <p class="lede">A 5-stage RV32I pipeline with a memory-mapped CAN CRC-15 accelerator, simulated one clock at a time. The firmware is the compiled binary from <code>sw/prebuilt</code>. The simulator is a register-level port of <code>rtl/*.v</code>, and it finishes the demo in exactly the 124,815 cycles that Icarus Verilog reports.</p>
+
+  <div class="ctl" style="margin-top:22px">
+    <div class="bar">
+      <button class="pri" id="run">Run</button>
+      <button id="step">Step 1 clock</button>
+      <button id="toend">Run to end</button>
+      <button id="reset">Reset</button>
+      <label class="field" for="speed"><span>Speed</span><input type="range" id="speed" min="0" max="10" step="1"><b class="mono" id="speedv" style="font-weight:500;min-width:9.5em"></b></label>
+    </div>
+    <div class="opts">
+      <label class="field" for="prog"><span>Program</span>
+        <select id="prog"><option value="can_crc_demo">CAN CRC demo (sw/app/can_crc_demo.c)</option><option value="pipeline_hazards">Pipeline hazard tests (sw/tests/pipeline_hazards.S)</option></select></label>
+      <div class="field"><span>Accelerator bits per clock</span>
+        <div class="seg" id="bpc"><label><input type="radio" name="bpc" value="1"><span>1</span></label><label><input type="radio" name="bpc" value="2"><span>2</span></label><label><input type="radio" name="bpc" value="4"><span>4</span></label><label><input type="radio" name="bpc" value="8"><span>8</span></label></div></div>
+      <label class="field" for="uart"><span>UART timing</span>
+        <select id="uart"><option value="8">Testbench, 8 clocks per bit</option><option value="434">Board, 115200 baud at 50 MHz</option></select></label>
+      <label class="ck"><input type="checkbox" id="fault">Break the accelerator (drop the x⁴ tap)</label>
+    </div>
+  </div>
+
+  <div class="hero">
+    <div>
+      <div class="soc" id="soc">
+        <div class="blk imem" id="b-imem"><b>IMEM</b><span class="a">0x0000_0000 · 16 KiB BRAM</span><span class="v" id="v-imem"></span></div>
+        <div class="blk core" id="b-core">
+          <div><b>rv32_core</b><span class="a">IF → ID → EX → MEM → WB</span></div>
+          <div class="stages" id="stages"></div>
+          <div class="cs" id="v-core"></div>
+        </div>
+        <div class="bus"><span>address decoder, bits 31:28</span></div>
+        <div class="per">
+          <div class="blk" id="b-dmem"><b>DMEM</b><span class="a">0x1000_0000</span><span class="v" id="v-dmem"></span></div>
+          <div class="blk" id="b-gpio"><b>GPIO</b><span class="a">0x2000_0000</span><span class="v" id="v-gpio"></span></div>
+          <div class="blk" id="b-uart"><b>UART TX</b><span class="a">0x2000_0100</span><span class="v" id="v-uart"></span></div>
+          <div class="blk" id="b-timer"><b>Counters</b><span class="a">0x2000_0200</span><span class="v" id="v-timer"></span></div>
+          <div class="blk" id="b-crc"><b>CAN CRC-15</b><span class="a">0x2000_0300</span><span class="v" id="v-crc"></span></div>
+          <div class="blk" id="b-sim"><b>SIM_CTRL</b><span class="a">0x2000_0F00</span><span class="v" id="v-sim"></span></div>
+        </div>
+      </div>
+      <div class="stats" id="stats" style="margin-top:14px"></div>
+      <p class="small mute" style="margin-top:10px">A block lights up when the core uses it during the clocks just shown. Press Step to go one clock at a time.</p>
+    </div>
+    <div>
+      <div class="term">
+        <header><span>Serial terminal · UART TX, 8N1</span><button id="copy">Copy</button></header>
+        <pre id="term"></pre>
+        <div class="board"><span>LEDs LD15–LD0</span><div class="leds" id="leds"></div><span class="mono" id="ledv"></span></div>
+        <div class="result" id="result"></div>
+      </div>
+      <p class="small mute" id="mods" style="margin-top:10px"></p>
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="band alt" id="pipeline">
+<div class="wrap">
+  <div class="head">
+    <div>
+      <h2>Every hazard, clock by clock</h2>
+      <p>The same simulation as above. Each row is one instruction moving through the five stages. Orange cells are load-use stalls, red cells are instructions squashed after a taken branch, and blue EX cells took an operand from a later stage instead of the register file.</p>
+    </div>
+    <div class="bar">
+      <button id="p1">Clock +1</button>
+      <button id="p10">+10</button>
+      <label class="field" for="until"><span class="vh">Run until</span>
+      <select id="until"></select></label>
+      <button class="pri" id="go">Go</button>
+    </div>
+  </div>
+  <div class="pgrid">
+    <div class="card">
+      <h3>Pipeline diagram</h3>
+      <div class="scroll"><table class="pd" id="pd"></table></div>
+      <div class="key"><span style="--c:var(--panel2)">stage</span><span style="--c:var(--warns)">stall (load-use)</span><span style="--c:var(--bads)">squashed (taken branch)</span><span style="--c:var(--accs)">forwarded (←M from EX/MEM, ←W from MEM/WB)</span></div>
+    </div>
+    <div class="card">
+      <h3>Register file</h3>
+      <div class="regs" id="regs"></div>
+      <p class="small mute" style="margin:10px 0 0">Highlighted: written since the last update. A value written in WB this clock reaches ID through the register-file bypass.</p>
+    </div>
+  </div>
+  <div class="card wave" id="wavebox">
+    <h3>Waveform</h3>
+    <p class="small mute" style="margin-bottom:6px">The signal list from <code>sim/waves.gtkw</code>, recorded every clock. Hover to read values; the outlined column is the current clock.</p>
+    <canvas id="wave" height="360" aria-label="Waveform of pipeline signals"></canvas>
+    <p class="readout" id="readout"></p>
+    <div class="cols"><span class="ci"></span><span class="cm"></span><span class="ca"></span><span class="cw"></span><span class="cb"></span><span class="cl"></span><span class="cp"></span><span class="cd"></span></div>
+  </div>
+</div>
+</section>
+
+<section class="band" id="crc">
+<div class="wrap">
+  <div class="head">
+    <div>
+      <h2>The CAN CRC-15 accelerator, one clock at a time</h2>
+      <p>Pick a frame in the table, then clock the accelerator. Software writes the 19 header bits and then up to 32 data bits per write, left-aligned. The unit shifts them through the CRC register 1, 2, 4 or 8 bits per clock: <code>crc_nxt = bit ⊕ crc[14]; crc = crc &lt;&lt; 1; if crc_nxt: crc ^= 0x4599</code>.</p>
+    </div>
+  </div>
+  <div class="cgrid">
+    <div>
+      <h3 id="fname"></h3>
+      <div class="fs" id="fbits"></div>
+      <h3>CRC register</h3>
+      <div class="lfsr" id="lfsr"></div>
+      <div class="lfsrn" id="lfsrn"></div>
+      <p class="small mute" style="margin-top:8px">Outlined cells are the polynomial taps: x¹⁵ + x¹⁴ + x¹⁰ + x⁸ + x⁷ + x⁴ + x³ + 1. The bits being shifted in this clock are outlined in the frame above.</p>
+      <div class="bar" style="margin-top:14px">
+        <button id="c1">Clock +1</button>
+        <button class="pri" id="cplay">Play</button>
+        <button id="cend">To end</button>
+        <button id="c0">Restart</button>
+        <div class="seg" id="cbpc"><label><input type="radio" name="cbpc" value="1"><span>1</span></label><label><input type="radio" name="cbpc" value="2"><span>2</span></label><label><input type="radio" name="cbpc" value="4"><span>4</span></label><label><input type="radio" name="cbpc" value="8"><span>8</span></label></div>
+        <span class="small mute">bits per clock</span>
+      </div>
+      <p class="mono" id="cread" style="margin-top:12px;font-size:14px"></p>
+    </div>
+    <div>
+      <div class="small mute">CRC of this frame</div>
+      <div class="big" id="cval"></div>
+      <p class="small" id="cmatch" style="margin-top:8px"></p>
+      <h3 style="margin-top:18px">What the firmware writes</h3>
+      <ol class="wr" id="writes"></ol>
+      <p class="small mute" id="csum" style="margin-top:12px"></p>
+    </div>
+  </div>
+
+  <h3 style="margin-top:34px">Frames in the firmware's table</h3>
+  <p>These are the nine frames compiled into <code>can_crc_demo.c</code>. Edit any of them, then run the unmodified binary on your frames. The page writes them into the DMEM image, regenerates <code>expected_crc[]</code> with the reference model (as <code>scripts/can_crc15.py --c</code> would), and the firmware checks software, hardware and reference against each other.</p>
+  <div class="scroll"><table class="ft stack" id="ft"></table></div>
+  <div class="bar" style="margin-top:14px">
+    <button class="pri" id="fram">Run on the SoC</button>
+    <button id="frestore">Restore the original frames</button>
+    <span class="small mute" id="fnote"></span>
+  </div>
+</div>
+</section>
+
+<section class="band alt" id="verify">
+<div class="wrap">
+  <div class="head">
+    <div>
+      <h2>The model reproduces the RTL simulation</h2>
+      <p>On page load the firmware is run again headless and every published number is recomputed. The same checks run from the command line with <code>node demo/check_model.js</code>.</p>
+    </div>
+  </div>
+  <div class="vgrid">
+    <div class="card">
+      <h3>Published results against this page</h3>
+      <div class="scroll"><table class="chk" id="chk"></table></div>
+    </div>
+    <div class="card">
+      <h3>Accelerator width: area against speed</h3>
+      <p class="small mute">Hardware cycles for all nine frames, measured here by the firmware's own counters, and the LUT estimate from Yosys (README §4.4, not computed here). Speed-up is against the 6,307-cycle software CRC.</p>
+      <div class="dse" id="dse"></div>
+    </div>
+  </div>
+  <div class="vgrid">
+    <div class="card">
+      <h3>Pipeline hazard tests</h3>
+      <p class="small">22 directed tests in <code>pipeline_hazards.S</code>. Switch off a hazard mechanism and run them to see which test catches it.</p>
+      <div class="muts" id="muts"></div>
+      <div class="bar" style="margin-top:10px"><button class="pri" id="hrun">Run the tests</button><button id="hopen">Step through it above</button></div>
+      <div class="tests" id="tests"></div>
+      <div class="out" id="hout"></div>
+    </div>
+    <div class="card">
+      <h3>Mutation check</h3>
+      <p class="small">Each mechanism switched off on its own. Every mutation is caught. A report can go astray: with EX/MEM forwarding off, the <code>lui</code>+<code>addi</code> that builds the SIM_CTRL address computes the wrong address too, so the failure is never reported and the testbench times out.</p>
+      <div class="scroll"><table class="mt stack" id="mt"></table></div>
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="band" id="memory-map">
+<div class="wrap">
+  <div class="head"><div><h2>Memory map, live</h2><p>Everything the core can reach through its data port. Values update with the simulation above; the log on the right lists the latest I/O accesses, with repeated polling reads folded together.</p></div></div>
+  <div class="mgrid">
+    <div class="scroll"><table class="mm stack" id="mm"></table></div>
+    <div class="card"><h3>I/O bus log</h3><ol class="log" id="log"></ol></div>
+  </div>
+</div>
+</section>
+
+<footer>
+  <p>How it works: <code>demo/soc_model.js</code> evaluates the combinational logic of <code>rv32_core.v</code>, <code>soc.v</code>, <code>can_crc15.v</code> and <code>uart_tx.v</code> from the current register state, then applies the clock edge, once per cycle. Memories and I/O have the same one-cycle read latency as the block RAMs. <code>scripts/gen_demo_firmware.py</code> packs the images from <code>sw/prebuilt</code> into <code>demo/firmware.js</code>. The model is a port, not the Verilog itself: the authoritative results remain the Icarus Verilog and Vivado runs. LUT counts are quoted from the README.</p>
+  <p>RV32-CAN-SoC by Ashna George · MIT licence</p>
+</footer>
+
+<script src="soc_model.js"></script>
+<script src="firmware.js"></script>
+<script>
+{
+const M = window.RV32Model, FW = window.RV32_FIRMWARE;
+const $ = (id) => document.getElementById(id);
+const hx = (v, n) => (v >>> 0).toString(16).toUpperCase().padStart(n || 1, '0');
+const hx8 = (v) => { const s = hx(v, 8); return s.slice(0, 4) + '_' + s.slice(4); };
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const words = (s) => (s.match(/.{8}/g) || []).map((x) => parseInt(x, 16));
+const fmt = (n) => Number(n).toLocaleString('en-US');
+const DB = 0x10000000, L = FW.can_crc_demo.layout;
+const PUBLISHED = 'TB_RESULT: PASS cycles=124815 instret=70871';
+const SPEEDS = [1, 4, 15, 60, 250, 1000, 5000, 20000, 100000, 1000000, Infinity];
+const PROG = {};
+for (const k of ['can_crc_demo', 'pipeline_hazards']) {
+  const f = FW[k];
+  PROG[k] = { imem: words(f.imem), dmem: words(f.dmem), syms: f.symbols.slice().sort((a, b) => a[0] - b[0]) };
+}
+const MUTS = [
+  { k: 'fwdM', n: 'EX/MEM → EX forwarding' }, { k: 'fwdW', n: 'MEM/WB → EX forwarding' },
+  { k: 'bypass', n: 'WB → ID register-file bypass' }, { k: 'stall', n: 'Load-use stall' },
+  { k: 'flush', n: 'Flush after a taken branch or jump' }];
+const TESTS = ['EX → EX forwarding', 'MEM → EX forwarding', 'WB → ID bypass', 'Youngest producer wins',
+  'Both operands forwarded', 'Load-use, ALU consumer', 'Load-use, store data', 'Load, then dependent branch',
+  'Taken branch flushes 2', 'Not-taken branch', 'JAL flushes its shadow', 'JAL link register',
+  'JALR base from a load', 'Writes to x0 ignored', 'SB + LB sign-extend', 'LBU zero-extend',
+  'SH + LH sign-extend', 'LW after byte stores', 'LUI', 'AUIPC', 'Backward-branch loop', 'Load-use chain'];
+const IOREG = { 0x20000000: 'GPIO_OUT', 0x20000004: 'GPIO_IN', 0x20000100: 'UART_TXDATA', 0x20000104: 'UART_STATUS',
+  0x20000200: 'CYCLE', 0x20000204: 'INSTRET', 0x20000300: 'CRC_CTRL', 0x20000304: 'CRC_DATA',
+  0x20000308: 'CRC_NBITS', 0x2000030c: 'CRC_STATUS', 0x20000310: 'CRC_RESULT', 0x20000f00: 'SIM_CTRL' };
+
+// ------------------------------------------------------------ DMEM frame table
+function toBytes(ws) {
+  const b = new Uint8Array(16384);
+  ws.forEach((w, i) => { b[4 * i] = w & 255; b[4 * i + 1] = (w >>> 8) & 255; b[4 * i + 2] = (w >>> 16) & 255; b[4 * i + 3] = w >>> 24; });
+  return b;
+}
+function toWords(b) {
+  const w = [];
+  for (let i = 0; i < b.length; i += 4) w.push((b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0);
+  return w;
+}
+function readFrames(ws) {
+  const b = toBytes(ws);
+  return Array.from({ length: L.count }, (_, k) => {
+    const o = L.frames - DB + 16 * k;
+    let name = '';
+    for (let i = L.names[k] - DB; b[i]; i++) name += String.fromCharCode(b[i]);
+    return { name, id: b[o + 4] | (b[o + 5] << 8), data: Array.from(b.slice(o + 7, o + 7 + b[o + 6])) };
+  });
+}
+function patchFrames(ws, frames) {
+  const b = toBytes(ws);
+  frames.forEach((f, k) => {
+    const o = L.frames - DB + 16 * k;
+    b[o + 4] = f.id & 255; b[o + 5] = f.id >> 8; b[o + 6] = f.data.length;
+    for (let i = 0; i < 8; i++) b[o + 7 + i] = f.data[i] || 0;
+    const n = L.names[k] - DB;
+    for (let i = 0; i <= L.nameCap[k]; i++) b[n + i] = i < f.name.length ? f.name.charCodeAt(i) : 0;
+    const e = L.expected - DB + 2 * k, c = M.canFrameCrc(f.id, f.data);
+    b[e] = c & 255; b[e + 1] = c >> 8;
+  });
+  return toWords(b);
+}
+const ORIG = readFrames(PROG.can_crc_demo.dmem);
+
+// ------------------------------------------------------------------- settings
+const S = { prog: 'can_crc_demo', bpc: 4, uart: 8, fault: false, speed: 7, frames: null, mut: {} };
+try {
+  const saved = JSON.parse(localStorage.getItem('rv32-can-soc-demo') || '{}');
+  for (const k of ['speed', 'bpc', 'uart', 'frames']) if (saved[k] !== undefined) S[k] = saved[k];
+  if (S.frames && (!Array.isArray(S.frames) || S.frames.length !== L.count)) S.frames = null;
+} catch (e) { /* storage unavailable */ }
+function save() {
+  try { localStorage.setItem('rv32-can-soc-demo', JSON.stringify({ speed: S.speed, bpc: S.bpc, uart: S.uart, frames: S.frames })); } catch (e) { /* ignore */ }
+}
+const mutActive = () => MUTS.some((m) => S.mut[m.k] === false);
+const isReference = () => S.prog === 'can_crc_demo' && S.bpc === 4 && S.uart === 8 && !S.fault && !S.frames && !mutActive();
+
+// ------------------------------------------------------------------ simulator
+let soc, P, symAt, funcOf, running = false, mode = 'speed', untilFn = null, untilN = 0, acc = 0, lastT = 0, raf = 0;
+let lastHits, lastCyc = 0, heat = {}, prevRegs = new Uint32Array(32), termLen = -1, ranFrames = '', builtRef = false, maxCycles = 5e6;
+
+function build() {
+  P = PROG[S.prog];
+  const dmem = S.prog === 'can_crc_demo' && S.frames ? patchFrames(P.dmem, S.frames) : P.dmem;
+  soc = new M.SoC({ imem: P.imem, dmem, bpc: S.bpc, uartDiv: S.uart, crcPoly: S.fault ? 0x4589 : 0x4599, mut: S.mut });
+  const exact = new Map(P.syms.map(([a, n]) => [a, n]));
+  symAt = (a) => exact.get(a) || null;
+  funcOf = (pc) => { let n = ''; for (const [a, s] of P.syms) if (a <= pc) n = s; return n; };
+  ranFrames = S.prog === 'can_crc_demo' ? JSON.stringify(S.frames || ORIG) : '';
+  builtRef = isReference(); maxCycles = S.uart === 8 ? 5e6 : 6e7; soc.timedOut = false;
+  lastHits = Object.assign({}, soc.hits); lastCyc = 0; heat = {}; prevRegs = soc.regs.slice(); termLen = -1;
+  fillUntil(); renderMods();
+  render();
+}
+function dis(pc) { return M.disasm(soc.imem[(pc >>> 2) & 4095], pc, symAt); }
+function mnem(pc) { return dis(pc).split(' ')[0]; }
+
+function setRunning(on) {
+  running = on && !soc.finished && !soc.timedOut;
+  $('run').textContent = running ? 'Pause' : 'Run';
+  if (!running) { mode = 'speed'; untilFn = null; }
+  if (running && !raf) { lastT = 0; raf = requestAnimationFrame(loop); }
+}
+function advance(n) {
+  if (n <= 300) { for (let i = 0; i < n && !soc.finished; i++) soc.step(); return; }
+  soc.run(n - 150);
+  for (let i = 0; i < 150 && !soc.finished; i++) soc.step();
+}
+function runFor(ms) {
+  const t0 = performance.now();
+  while (!soc.finished && performance.now() - t0 < ms) soc.run(25000);
+  advance(150);
+}
+function runUntil(ms) {
+  const t0 = performance.now();
+  while (!soc.finished) {
+    soc.evalComb();
+    if (untilN > 0 && untilFn(soc)) { soc.record(); setRunning(false); return; }
+    soc.record(); soc.clock(); untilN++;
+    if ((untilN & 2047) === 0 && performance.now() - t0 > ms) return;
+    if (untilN > 4e6) { setRunning(false); return; }
+  }
+}
+function loop(t) {
+  raf = 0;
+  if (!running) return;
+  const dt = lastT ? Math.min(100, t - lastT) : 16; lastT = t;
+  if (mode === 'until') runUntil(14);
+  else if (mode === 'end' || SPEEDS[S.speed] === Infinity) runFor(14);
+  else { acc += SPEEDS[S.speed] * dt / 1000; const n = Math.floor(acc); acc -= n; if (n) advance(n); }
+  soc.evalComb(); soc.record();
+  if (!soc.finished && soc.cycle >= maxCycles) soc.timedOut = true;
+  if (soc.finished || soc.timedOut) setRunning(false);
+  render();
+  if (running) raf = requestAnimationFrame(loop);
+}
+
+// ------------------------------------------------------------------- render
+function render() {
+  soc.evalComb(); soc.record();
+  renderSoc(); renderTerm(); renderStats(); renderPD(); renderRegs(); drawWave(); renderMap(); renderFrameResults();
+}
+
+function stageCells() {
+  const s = soc, out = [];
+  const fwdTxt = (a, b) => [a, b].filter(Boolean).join(' ');
+  out.push(s.c_redirect ? { n: 'IF', pc: s.pc_f, cls: 'flush', em: 'squashed' }
+    : s.c_stall ? { n: 'IF', pc: s.pc_f, cls: 'stall', em: 'held' } : { n: 'IF', pc: s.pc_f, cls: '', em: 'fetch' });
+  if (!s.valid_d) out.push({ n: 'ID', pc: s.pc_d, cls: 'bub', em: s.kD ? 'flushed' : 'empty', bub: true });
+  else if (s.c_redirect) out.push({ n: 'ID', pc: s.pc_d, cls: 'flush', em: 'squashed' });
+  else if (s.c_stall) out.push({ n: 'ID', pc: s.pc_d, cls: 'stall', em: 'stall' });
+  else out.push({ n: 'ID', pc: s.pc_d, cls: '', em: 'decode' });
+  if (!s.valid_e) out.push({ n: 'EX', pc: s.pc_e, cls: 'bub', em: s.kE ? 'flushed' : 'bubble', bub: true });
+  else {
+    const f = fwdTxt(s.c_fam ? 'rs1←M' : s.c_faw ? 'rs1←W' : '', s.c_fbm ? 'rs2←M' : s.c_fbw ? 'rs2←W' : '');
+    if (s.c_redirect) out.push({ n: 'EX', pc: s.pc_e, cls: 'br' + (f ? ' fwd' : ''), em: 'taken → ' + hx(s.c_target) });
+    else out.push({ n: 'EX', pc: s.pc_e, cls: f ? 'fwd' : '', em: f || 'execute' });
+  }
+  if (!s.valid_m) out.push({ n: 'MEM', pc: s.pc_m, cls: 'bub', em: 'bubble', bub: true });
+  else out.push({ n: 'MEM', pc: s.pc_m, cls: '', em: s.mr_m ? 'load ' + hx(s.result_m) : s.mw_m ? 'store ' + hx(s.result_m) : '–' });
+  if (!s.valid_w) out.push({ n: 'WB', pc: s.pc_w, cls: 'bub', em: 'bubble', bub: true });
+  else out.push({ n: 'WB', pc: s.pc_w, cls: '', em: s.c_weW ? M.ABI[s.rd_w] + '←' + hx(s.c_wb) : '–' });
+  return out;
+}
+
+function renderSoc() {
+  const s = soc, dc = s.cycle - lastCyc;
+  for (const k of ['imem', 'dmem', 'gpio', 'uart', 'timer', 'crc', 'sim']) {
+    const d = s.hits[k] - (lastHits[k] || 0);
+    let h = heat[k] || 0;
+    if (dc > 0) h = Math.max(Math.min(1, Math.sqrt(d / dc) * 1.5), h * 0.7);
+    else if (dc < 0) h = 0;
+    heat[k] = h;
+    $('b-' + k).style.setProperty('--h', h.toFixed(2));
+  }
+  lastHits = Object.assign({}, s.hits); lastCyc = s.cycle;
+  $('stages').innerHTML = stageCells().map((c) =>
+    `<div class="st ${c.cls}"><i>${c.n}</i><code>${c.bub ? '&nbsp;' : hx(c.pc, 3)}</code><span>${c.bub ? '—' : esc(mnem(c.pc))}</span><em>${esc(c.em)}</em></div>`).join('');
+  const fn = funcOf(s.pc_d);
+  $('v-core').innerHTML = `decoding <b>0x${hx(s.pc_d, 4)}</b>${fn ? ' in <b>' + esc(fn) + '()</b>' : ''}`;
+  $('v-imem').textContent = s.c_stall ? `held: ${hx8(s.pc_f)}` : `fetch ${hx8(s.pc_f)}`;
+  $('v-dmem').textContent = s.hits.dmem ? `${s.lastDWe ? 'store' : 'load'} ${hx8(s.lastDAddr)}\nsp ${hx8(s.regs[2])}` : 'idle';
+  $('v-gpio').textContent = `out 0x${hx(s.gpioOut, 4)}  in 0x${hx(s.gpioIn, 4)}`;
+  const ch = s.uByte >= 32 && s.uByte < 127 ? `'${String.fromCharCode(s.uByte)}'` : '0x' + hx(s.uByte, 2);
+  $('v-uart').textContent = s.uBits ? `sending ${ch}, bit ${10 - s.uBits}/10` : `idle, ${fmt(s.uartText.length)} bytes sent`;
+  $('v-timer').textContent = `cycle   ${fmt(s.cycle)}\ninstret ${fmt(s.instret)}`;
+  $('v-crc').textContent = `${s.crcRem ? 'busy, ' + s.crcRem + ' bits left' : 'idle'}\ncrc 0x${hx(s.crc, 4)}  nbits ${s.crcNbits}`;
+  $('v-sim').textContent = !s.simDone ? 'running' : s.simCode === 1 ? 'done: pass' : `done: fail, test ${s.simCode >>> 1}`;
+  $('b-crc').style.setProperty('--h', Math.max(heat.crc, s.crcRem ? 1 : 0).toFixed(2));
+  const leds = []; for (let i = 15; i >= 0; i--) leds.push(`<div class="led${(s.gpioOut >> i) & 1 ? ' on' : ''}"></div>`);
+  $('leds').innerHTML = leds.join(''); $('ledv').textContent = '0x' + hx(s.gpioOut, 4);
+}
+
+function renderTerm() {
+  const s = soc, key = s.uartText.length + (s.finished ? 1e9 : 0) + (s.timedOut ? 2e9 : 0);
+  if (key === termLen) return;
+  termLen = key;
+  const pre = $('term');
+  pre.textContent = s.uartText.replace(/\r/g, '');
+  if (S.prog === 'pipeline_hazards' && !s.uartText) {
+    const n = document.createElement('span'); n.className = 'note';
+    n.textContent = 'pipeline_hazards.S prints nothing. It reports through SIM_CTRL; x28 holds the number of the test running.\n';
+    pre.append(n);
+  }
+  const tbLine = s.finished ? s.tbResult() : s.timedOut ? `TB_RESULT: TIMEOUT after ${fmt(s.cycle)} cycles (pc_f=0x${hx(s.pc_f, 8)})` : '';
+  if (tbLine) {
+    const tb = document.createElement('span'); tb.className = 'tb';
+    tb.textContent = (pre.textContent.endsWith('\n') || !pre.textContent ? '' : '\n') + tbLine + '\n';
+    pre.append(tb);
+  }
+  pre.scrollTop = pre.scrollHeight;
+  const r = $('result');
+  if (s.timedOut) r.innerHTML = `<b>${esc(tbLine)}</b><br>the program never wrote SIM_CTRL`;
+  else if (!s.finished) r.innerHTML = S.prog === 'pipeline_hazards' ? `running test <b>${s.regs[28] || '–'}</b> of 22` : 'running…';
+  else if (builtRef) r.innerHTML = s.tbResult() === PUBLISHED
+    ? `<span class="y">✓</span> <b>${esc(s.tbResult())}</b><br>identical to the Icarus Verilog run in the README`
+    : `<b>${esc(s.tbResult())}</b><br>differs from the README: ${esc(PUBLISHED)}`;
+  else r.innerHTML = `<b>${esc(s.tbResult())}</b><br>modified configuration, so no published run to compare with`;
+}
+
+function simTime(c) {
+  const us = c / 50;
+  return us < 1000 ? us.toFixed(1) + ' µs' : (us / 1000).toFixed(2) + ' ms';
+}
+function renderStats() {
+  const s = soc;
+  $('stats').innerHTML = `<span>cycle <b>${fmt(s.cycle)}</b></span><span>instret <b>${fmt(s.instret)}</b></span>` +
+    `<span>CPI <b>${s.instret ? (s.cycle / s.instret).toFixed(2) : '–'}</b></span><span>at 50 MHz <b>${simTime(s.cycle)}</b></span>`;
+}
+function renderMods() {
+  const m = [];
+  if (S.fault) m.push('accelerator fault (polynomial 0x4589)');
+  if (S.frames && S.prog === 'can_crc_demo') m.push('edited frames');
+  const off = MUTS.filter((x) => S.mut[x.k] === false).map((x) => x.n);
+  if (off.length) m.push('disabled: ' + off.join(', '));
+  $('mods').innerHTML = m.length ? `<span class="badge">Modified</span> ${esc(m.join(' · '))} <button id="unmod" style="margin-left:8px">Restore</button>` : '';
+  const u = $('unmod');
+  if (u) u.onclick = () => { S.fault = false; S.frames = null; S.mut = {}; $('fault').checked = false; save(); build(); renderFrames(); renderCrc(); };
+}
+
+// ------------------------------------------------------------ pipeline diagram
+function renderPD() {
+  const box = $('pd').parentElement, avail = box.clientWidth || 700;
+  const t = soc.t, cur = soc.cycle, W = Math.max(6, Math.min(12, Math.floor((avail - 250) / 56))), cyc = [];
+  for (let c = cur - W + 1; c <= cur; c++) if (c >= 0 && t.cyc[c & 1023] === c) cyc.push(c);
+  const seqs = new Set();
+  for (const c of cyc) { const k = c & 1023; for (const a of [t.sF, t.sD, t.sE, t.sM, t.sW]) if (a[k] >= 0) seqs.add(a[k]); }
+  const rows = [...seqs].sort((a, b) => a - b).slice(-14);
+  const cell = (s, c) => {
+    const k = c & 1023, f = t.fl[k], now = c === cur ? ' now' : '';
+    if (t.sW[k] === s) return `<td class="s${now}">WB</td>`;
+    if (t.sM[k] === s) return `<td class="s${now}">MEM</td>`;
+    if (t.sE[k] === s) {
+      if (f & 65536) return `<td class="flush${now}" title="squashed: bubble">--</td>`;
+      const m = f & 20, w = f & 40;
+      if (m || w) return `<td class="fwd${now}" title="operand forwarded">EX←${m ? 'M' : ''}${w ? 'W' : ''}</td>`;
+      return `<td class="s${now}">EX</td>`;
+    }
+    if (t.sD[k] === s) {
+      if (f & 32768) return `<td class="flush${now}" title="squashed: valid_d = 0">--</td>`;
+      return f & 1 ? `<td class="stall${now}" title="stall_d">ID</td>` : `<td class="s${now}">ID</td>`;
+    }
+    if (t.sF[k] === s) return f & 1 ? `<td class="stall${now}">IF</td>` : `<td class="s${now}">IF</td>`;
+    return `<td${now ? ' class="now"' : ''}></td>`;
+  };
+  const curD = t.sD[cur & 1023];
+  $('pd').innerHTML = `<tr><th style="text-align:left">instruction</th>${cyc.map((c) => `<th${c === cur ? ' class="now"' : ''}>${c}</th>`).join('')}</tr>` +
+    rows.map((s) => { const pc = soc.pcOfSeq(s); return `<tr${s === curD ? ' class="cur"' : ''}><td class="l"><code>${hx(pc, 4)}</code>${esc(dis(pc))}</td>${cyc.map((c) => cell(s, c)).join('')}</tr>`; }).join('');
+  box.scrollLeft = box.scrollWidth;
+}
+function renderRegs() {
+  const r = soc.regs, out = [];
+  for (let i = 0; i < 32; i++) out.push(`<div class="${r[i] !== prevRegs[i] ? 'chg' : ''}"><span>x${i} ${M.ABI[i]}</span>${hx8(r[i])}</div>`);
+  $('regs').innerHTML = out.join('');
+  prevRegs = r.slice();
+}
+
+// --------------------------------------------------------------- waveform
+const SIG = [
+  ['clk', 'clk'], ['pc_f', 'bus', (t, k) => t.pcF[k]], ['pc_d', 'bus', (t, k) => t.pcD[k]],
+  ['stall_d', 1, 'w'], ['redirect_e', 2, 'b'], ['fwd_a_m', 4], ['fwd_a_w', 8], ['fwd_b_m', 16], ['fwd_b_w', 32],
+  ['valid_e', 4096], ['dmem_we', 64], ['dmem_addr', 'bus', (t, k) => (t.fl[k] & 192) ? t.addr[k] : null],
+  ['crc busy', 256, 'd'], ['crc', 'bus', (t, k) => t.crc[k]], ['uart_tx', 512, 'm']];
+let hoverC = null;
+function colors() {
+  const g = (c) => getComputedStyle(document.querySelector('.cols .' + c)).color;
+  return { i: g('ci'), m: g('cm'), a: g('ca'), w: g('cw'), b: g('cb'), l: g('cl'), p: g('cp'), d: g('cd') };
+}
+function waveWin() {
+  const cv = $('wave'), W = cv.clientWidth, nameW = 92;
+  const n = Math.max(8, Math.min(64, Math.floor((W - nameW) / 20)));
+  return { W, nameW, n, cw: (W - nameW) / n, c0: soc.cycle - n + 1 };
+}
+function drawWave() {
+  const cv = $('wave'); if (!cv.clientWidth) return;
+  const { W, nameW, n, cw, c0 } = waveWin(), rowH = 22, top = 22, H = top + SIG.length * rowH + 4;
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.height = H + 'px';
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const C = colors(), t = soc.t;
+  g.font = '12px "JetBrains Mono", ui-monospace, monospace'; g.textBaseline = 'middle';
+  const xOf = (c) => nameW + (c - c0) * cw;
+  const ok = (c) => c >= 0 && t.cyc[c & 1023] === c;
+  // current and hover columns
+  g.fillStyle = C.p; g.fillRect(xOf(soc.cycle), top - 4, cw, H - top + 4);
+  g.strokeStyle = C.a; g.lineWidth = 1.5; g.strokeRect(xOf(soc.cycle) + .75, top - 3.25, cw - 1.5, H - top + 2.5);
+  if (hoverC !== null && hoverC >= c0) { g.fillStyle = C.l; g.globalAlpha = .5; g.fillRect(xOf(hoverC), top - 4, cw, H - top + 4); g.globalAlpha = 1; }
+  g.fillStyle = C.m; g.textAlign = 'center';
+  const every = cw < 26 ? 5 : 2;
+  for (let c = c0; c < c0 + n; c++) if (c >= 0 && c % every === 0) g.fillText(String(c), xOf(c) + cw / 2, 9);
+  SIG.forEach((s, i) => {
+    const y = top + i * rowH, hi = y + 4, lo = y + rowH - 5;
+    g.textAlign = 'left'; g.fillStyle = C.i; g.fillText(s[0], 4, y + rowH / 2);
+    g.strokeStyle = C.l; g.lineWidth = 1; g.beginPath(); g.moveTo(nameW, y + rowH - .5); g.lineTo(W, y + rowH - .5); g.stroke();
+    const col = s[2] === 'w' ? C.w : s[2] === 'b' ? C.b : s[2] === 'd' ? C.d : s[2] === 'm' ? C.i : C.a;
+    if (s[1] === 'clk') {
+      g.strokeStyle = C.m; g.beginPath();
+      for (let c = c0; c < c0 + n; c++) { if (!ok(c)) continue; const x = xOf(c); g.moveTo(x, lo); g.lineTo(x, hi); g.lineTo(x + cw / 2, hi); g.lineTo(x + cw / 2, lo); g.lineTo(x + cw, lo); }
+      g.stroke(); return;
+    }
+    if (s[1] === 'bus') {
+      let c = c0;
+      while (c < c0 + n) {
+        if (!ok(c)) { c++; continue; }
+        const v = s[2](t, c & 1023); let e = c + 1;
+        while (e < c0 + n && ok(e) && s[2](t, e & 1023) === v) e++;
+        const x0 = xOf(c) + 1, x1 = xOf(e) - 1, ym = y + rowH / 2 - .5;
+        if (v === null) { g.strokeStyle = C.m; g.beginPath(); g.moveTo(x0, ym); g.lineTo(x1, ym); g.stroke(); }
+        else {
+          g.strokeStyle = C.a; g.fillStyle = C.p; g.beginPath();
+          g.moveTo(x0, ym); g.lineTo(x0 + 3, hi); g.lineTo(x1 - 3, hi); g.lineTo(x1, ym); g.lineTo(x1 - 3, lo); g.lineTo(x0 + 3, lo); g.closePath(); g.fill(); g.stroke();
+          const txt = hx(v, s[0] === 'crc' ? 4 : 1);
+          if (g.measureText(txt).width < x1 - x0 - 8) { g.fillStyle = C.i; g.textAlign = 'center'; g.fillText(txt, (x0 + x1) / 2, ym); }
+        }
+        c = e;
+      }
+      return;
+    }
+    g.strokeStyle = col; g.lineWidth = 1.6; g.beginPath(); let started = false, py = 0;
+    for (let c = c0; c < c0 + n; c++) {
+      if (!ok(c)) { started = false; continue; }
+      const v = t.fl[c & 1023] & s[1], yy = v ? hi : lo, x = xOf(c);
+      if (!started) { g.moveTo(x, yy); started = true; } else if (yy !== py) g.lineTo(x, yy);
+      g.lineTo(x + cw, yy); py = yy;
+      if (v) { g.save(); g.globalAlpha = .16; g.fillStyle = col; g.fillRect(x, hi, cw, lo - hi); g.restore(); }
+    }
+    g.stroke();
+  });
+  readout();
+}
+function readout() {
+  const c = hoverC !== null ? hoverC : soc.cycle, t = soc.t, k = c & 1023;
+  if (c < 0 || t.cyc[k] !== c) { $('readout').textContent = ''; return; }
+  const f = t.fl[k], b = (m) => (f & m ? 1 : 0);
+  $('readout').textContent = `clock ${c}: pc_f=${hx(t.pcF[k])} pc_d=${hx(t.pcD[k])} (${dis(t.pcD[k])}) stall_d=${b(1)} redirect_e=${b(2)} ` +
+    `fwd_a_m=${b(4)} fwd_a_w=${b(8)} fwd_b_m=${b(16)} fwd_b_w=${b(32)} valid_e=${b(4096)} dmem_we=${b(64)}` +
+    `${f & 192 ? ' dmem_addr=' + hx(t.addr[k], 8) : ''} crc=${hx(t.crc[k], 4)} uart_tx=${b(512)}`;
+}
+$('wave').addEventListener('mousemove', (e) => {
+  const r = e.currentTarget.getBoundingClientRect(), w = waveWin(), x = e.clientX - r.left;
+  hoverC = x < w.nameW ? null : w.c0 + Math.floor((x - w.nameW) / w.cw);
+  if (!running) drawWave();
+});
+$('wave').addEventListener('mouseleave', () => { hoverC = null; if (!running) drawWave(); });
+const waveObserver = new ResizeObserver(() => { if (soc) drawWave(); });
+waveObserver.observe($('wavebox'));
+
+// ------------------------------------------------------------- run until
+function fillUntil() {
+  const opts = [
+    ['stall', 'the next load-use stall', (s) => s.c_stall],
+    ['branch', 'the next taken branch or jump', (s) => s.c_redirect],
+    ['fm', 'the next forward from EX/MEM', (s) => s.c_fam || s.c_fbm],
+    ['fw', 'the next forward from MEM/WB', (s) => s.c_faw || s.c_fbw]];
+  if (S.prog === 'can_crc_demo') opts.push(['crcd', 'the next write to CRC_DATA', (s) => s.mw_m && s.result_m === 0x20000304],
+    ['uart', 'the next UART character', (s) => s.mw_m && s.result_m === 0x20000100]);
+  for (const [a, n] of P.syms) opts.push(['f' + a, `${n}() is entered`, (s) => s.valid_d && s.pc_d === a && !s.c_stall]);
+  fillUntil.opts = opts;
+  const sel = $('until'), prev = sel.value;
+  sel.innerHTML = opts.map(([v, n]) => `<option value="${v}">Run until ${esc(n)}</option>`).join('');
+  if (opts.some((o) => o[0] === prev)) sel.value = prev;
+}
+$('go').onclick = () => {
+  const o = fillUntil.opts.find((x) => x[0] === $('until').value);
+  if (!o || soc.finished) return;
+  untilFn = o[2]; untilN = 0; mode = 'until'; setRunning(true);
+};
+$('p1').onclick = () => { setRunning(false); soc.step(); render(); };
+$('p10').onclick = () => { setRunning(false); for (let i = 0; i < 10 && !soc.finished; i++) soc.step(); render(); };
+
+// ---------------------------------------------------------------- controls
+function speedLabel() { const v = SPEEDS[S.speed]; $('speedv').textContent = v === Infinity ? 'as fast as possible' : fmt(v) + ' clocks/s'; }
+$('speed').value = S.speed; speedLabel();
+$('speed').oninput = (e) => { S.speed = +e.target.value; speedLabel(); save(); };
+$('run').onclick = () => { if (running) setRunning(false); else { if (soc.finished || soc.timedOut) build(); mode = 'speed'; setRunning(true); } };
+$('step').onclick = () => { setRunning(false); if (!soc.finished) soc.step(); render(); };
+$('toend').onclick = () => { if (soc.finished || soc.timedOut) return; mode = 'end'; setRunning(true); };
+$('reset').onclick = () => { setRunning(false); build(); };
+$('prog').value = S.prog;
+$('prog').onchange = (e) => { S.prog = e.target.value; const r = running; setRunning(false); build(); if (r) setRunning(true); };
+for (const r of document.querySelectorAll('input[name=bpc]')) {
+  r.checked = +r.value === S.bpc;
+  r.onchange = () => { S.bpc = +r.value; save(); const was = running; setRunning(false); build(); if (was) setRunning(true); };
+}
+$('uart').value = String(S.uart);
+$('uart').onchange = (e) => { S.uart = +e.target.value; save(); const was = running; setRunning(false); build(); if (was) setRunning(true); };
+$('fault').checked = S.fault;
+$('fault').onchange = (e) => { S.fault = e.target.checked; const was = running; setRunning(false); build(); if (was) setRunning(true); };
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('term').textContent); $('copy').textContent = 'Copied'; }
+  catch (e) { $('copy').textContent = 'Copy blocked'; }
+  setTimeout(() => { $('copy').textContent = 'Copy'; }, 1500);
+};
+
+// --------------------------------------------------------- CRC accelerator
+let csel = 0, cpos = null, cbpc = S.bpc, cplay = 0;
+const framesNow = () => S.frames || ORIG;
+function writesOf(f) {
+  const w = [{ n: 19, v: (((f.id & 0x7ff) << 7) | f.data.length) >>> 0, what: 'header: SOF, ID, RTR, IDE, r0, DLC' }];
+  for (let i = 0; i < f.data.length; i += 4) {
+    const ch = f.data.slice(i, i + 4); let v = 0;
+    for (const b of ch) v = v * 256 + b;
+    w.push({ n: 8 * ch.length, v: v >>> 0, what: ch.length > 1 ? `data bytes ${i}–${i + ch.length - 1}` : `data byte ${i}` });
+  }
+  return w;
+}
+function timeline(f, bpc) {
+  const steps = []; let crc = 0, bit = 0;
+  writesOf(f).forEach((w, wi) => {
+    let sh = (w.n >= 32 ? w.v : (w.v << (32 - w.n))) >>> 0, rem = w.n;
+    steps.push({ wi, kind: 'load', rem, crc, bits: [] });
+    while (rem) {
+      const n = Math.min(bpc, rem), bits = [];
+      for (let i = 0; i < n; i++) {
+        const fb = (sh >>> 31) ^ (crc >>> 14);
+        crc = ((crc << 1) & 0x7fff) ^ (fb ? 0x4599 : 0); sh = (sh << 1) >>> 0; bits.push(bit++);
+      }
+      rem -= n; steps.push({ wi, kind: 'busy', rem, crc, bits });
+    }
+  });
+  return steps;
+}
+function renderCrc() {
+  const f = framesNow()[csel], steps = timeline(f, cbpc), end = steps.length;
+  const p = cpos === null ? end : Math.min(cpos, end), st = p ? steps[p - 1] : null;
+  const crc = st ? st.crc : 0, done = p === end, ref = M.canFrameCrc(f.id, f.data);
+  let processed = 0; const cur = new Set(st ? st.bits : []);
+  for (let i = 0; i < p; i++) processed += steps[i].bits.length;
+  $('fname').textContent = `${f.name || 'Frame ' + (csel + 1)}: ID 0x${hx(f.id, 3)}, ${f.data.length} data byte${f.data.length === 1 ? '' : 's'}`;
+  const bits = (v, n) => Array.from({ length: n }, (_, i) => (v >>> (n - 1 - i)) & 1);
+  const G = [['SOF', '--mute', [0]], [`ID 0x${hx(f.id, 3)}`, '--acc', bits(f.id, 11)], ['RTR', '--mute', [0]], ['IDE', '--mute', [0]], ['r0', '--mute', [0]],
+    [`DLC ${f.data.length}`, '--warn', bits(f.data.length, 4)], ...f.data.map((d, i) => [`D${i} 0x${hx(d, 2)}`, '--data', bits(d, 8)])];
+  let idx = 0;
+  const cov = G.map(([l, c, b]) => `<div class="fg"><small>${esc(l)}</small><div>${b.map((v) => { const i = idx++; return `<span class="bit${i < processed ? ' done' : ''}${cur.has(i) ? ' cur' : ''}" style="--fc:var(${c})">${v}</span>`; }).join('')}</div></div>`).join('');
+  const tail = [['CRC', '--ink', done ? bits(crc, 15) : Array(15).fill('·')], ['del', '--line', [1]], ['ACK', '--line', [1]], ['del', '--line', [1]], ['EOF', '--line', [1, 1, 1, 1, 1, 1, 1]]]
+    .map(([l, c, b]) => `<div class="fg"><small>${l}</small><div>${b.map((v) => `<span class="bit${l === 'CRC' && done ? ' done' : ''}" style="--fc:var(${c})">${v}</span>`).join('')}</div></div>`).join('');
+  $('fbits').innerHTML = cov + tail;
+  const taps = new Set([14, 10, 8, 7, 4, 3, 0]);
+  $('lfsr').innerHTML = bits(crc, 15).map((v, i) => `<div class="${v ? 'one' : ''}${taps.has(14 - i) ? ' tap' : ''}">${v}</div>`).join('');
+  $('lfsrn').innerHTML = Array.from({ length: 15 }, (_, i) => `<span>${14 - i}</span>`).join('');
+  const ws = writesOf(f), busy = steps.filter((s) => s.kind === 'busy').length;
+  $('cread').textContent = !st ? `Clock 0 of ${end}: CRC_CTRL = 1 cleared the register.`
+    : st.kind === 'load' ? `Clock ${p} of ${end}: CRC_DATA write, ${ws[st.wi].n} bits loaded into the shift register.`
+      : `Clock ${p} of ${end}: shifted ${st.bits.length} bit${st.bits.length > 1 ? 's' : ''} (bit ${st.bits[0]}${st.bits.length > 1 ? '–' + st.bits[st.bits.length - 1] : ''}), ${st.rem} left in this write. crc = 0x${hx(crc, 4)}`;
+  $('cval').textContent = '0x' + hx(crc, 4) + (done ? '' : ' …');
+  $('cmatch').innerHTML = done ? (crc === ref ? `<span class="badge ok">matches</span> the bit-serial reference model (port of <code>scripts/can_crc15.py</code>)` : `<span class="badge bad">differs</span> from the reference 0x${hx(ref, 4)}`)
+    : `${end - p} clock${end - p === 1 ? '' : 's'} to go at ${cbpc} bit${cbpc > 1 ? 's' : ''} per clock`;
+  const li = [`<li class="${!st ? 'on' : ''}"><b>CRC_CTRL ← 1</b><span>clear</span></li>`];
+  ws.forEach((w, i) => {
+    const on = st && st.wi === i, cyc = Math.ceil(w.n / cbpc);
+    li.push(`<li class="${on ? 'on' : ''}"><b>CRC_NBITS ← ${w.n}</b><span>bit count</span></li>`);
+    li.push(`<li class="${on ? 'on' : ''}"><b>CRC_DATA ← 0x${hx(w.n >= 32 ? w.v : (w.v << (32 - w.n)) >>> 0, 8)}</b><span>${esc(w.what)}${w.n < 32 ? ' << ' + (32 - w.n) : ''}, busy ${cyc} clock${cyc > 1 ? 's' : ''}</span></li>`);
+  });
+  li.push(`<li class="${done ? 'on' : ''}"><b>read CRC_RESULT</b><span>${done ? '0x' + hx(crc, 4) : 'after busy drops'}</span></li>`);
+  $('writes').innerHTML = li.join('');
+  const meas = frameResults()[csel];
+  $('csum').innerHTML = `The unit is busy for ${busy} clocks on this frame. ` + (meas
+    ? `Measured by the firmware on the SoC (at ${soc.bpc} bit${soc.bpc > 1 ? 's' : ''} per clock): ${fmt(meas.hwc)} cycles for the whole <code>can_crc_hw()</code> call against ${fmt(meas.swc)} for the software loop. The difference between ${busy} and ${fmt(meas.hwc)} is bus writes, polling and loop overhead: the Amdahl's-law limit in README §4.4.`
+    : 'Run the frames on the SoC to measure the whole call, including bus writes and polling.');
+  for (const r of document.querySelectorAll('input[name=cbpc]')) r.checked = +r.value === cbpc;
+  $('cplay').textContent = cplay ? 'Pause' : 'Play';
+}
+function crcStep(d) {
+  const end = timeline(framesNow()[csel], cbpc).length;
+  const p = cpos === null ? end : cpos;
+  cpos = Math.max(0, Math.min(end, p + d));
+  if (cpos >= end) stopPlay();
+  renderCrc();
+}
+function stopPlay() { if (cplay) clearInterval(cplay); cplay = 0; }
+$('c1').onclick = () => { stopPlay(); if (cpos === null) cpos = 0; crcStep(1); };
+$('c0').onclick = () => { stopPlay(); cpos = 0; renderCrc(); };
+$('cend').onclick = () => { stopPlay(); cpos = null; renderCrc(); };
+$('cplay').onclick = () => {
+  if (cplay) { stopPlay(); renderCrc(); return; }
+  const end = timeline(framesNow()[csel], cbpc).length;
+  if (cpos === null || cpos >= end) cpos = 0;
+  cplay = setInterval(() => crcStep(1), 420); renderCrc();
+};
+for (const r of document.querySelectorAll('input[name=cbpc]')) r.onchange = () => { cbpc = +r.value; cpos = cpos === null ? null : 0; renderCrc(); };
+
+// ------------------------------------------------------------- frame table
+function frameResults() {
+  if (!soc || soc.cfg.imem !== PROG.can_crc_demo.imem || !soc.finished) return [];
+  if (ranFrames !== JSON.stringify(framesNow())) return [];
+  const lines = soc.uartText.replace(/\r/g, '').split('\n'), i0 = lines.findIndex((l) => l.startsWith('-----'));
+  if (i0 < 0) return [];
+  return lines.slice(i0 + 1, i0 + 1 + L.count).map((l) => {
+    const m = l.match(/0x([0-9A-F]{3})\s+(\d+)\s+0x([0-9A-F]{4})\s+0x([0-9A-F]{4})\s+0x([0-9A-F]{4})\s+(\d+)\s+(\d+)\s+(OK|MISMATCH)/);
+    return m ? { sw: m[3], hw: m[4], ref: m[5], swc: +m[6], hwc: +m[7], ok: m[8] === 'OK' } : null;
+  });
+}
+function renderFrames() {
+  const fr = framesNow();
+  $('ft').innerHTML = `<thead><tr><th>#</th><th>Name</th><th>ID (hex)</th><th>Data bytes (hex)</th><th>Reference CRC</th><th>On the SoC: software / hardware, cycles</th></tr></thead><tbody>` +
+    fr.map((f, k) => `<tr data-k="${k}" class="${k === csel ? 'sel' : ''}"><td>${k + 1}</td>` +
+      `<td><input type="text" id="fn${k}" maxlength="${L.nameCap[k]}" value="${esc(f.name)}" aria-label="Name of frame ${k + 1}"></td>` +
+      `<td><input type="text" class="idc" id="fi${k}" value="${hx(f.id, 3)}" aria-label="ID of frame ${k + 1}"></td>` +
+      `<td><input type="text" id="fd${k}" value="${f.data.map((d) => hx(d, 2)).join(' ')}" aria-label="Data of frame ${k + 1}"></td>` +
+      `<td class="res" id="fr${k}">0x${hx(M.canFrameCrc(f.id, f.data), 4)}</td><td class="res" id="fs${k}"></td></tr>`).join('') + '</tbody>';
+  renderFrameResults();
+  $('fnote').textContent = S.frames ? 'Edited. Run on the SoC to execute the firmware with these frames.' : '';
+}
+function renderFrameResults() {
+  const res = frameResults();
+  for (let k = 0; k < L.count; k++) {
+    const el = $('fs' + k); if (!el) continue;
+    const r = res[k];
+    el.innerHTML = r ? `0x${r.sw} / 0x${r.hw}, ${fmt(r.swc)} / ${fmt(r.hwc)} <span class="${r.ok ? 'ok' : 'no'}">${r.ok ? 'OK' : 'MISMATCH'}</span>` : '<span class="mute">not run yet</span>';
+  }
+}
+function editFrame(k) {
+  const name = $('fn' + k).value, idS = $('fi' + k).value.trim().replace(/^0x/i, ''), dS = $('fd' + k).value.trim();
+  const okName = /^[\x20-\x7e]*$/.test(name) && name.length <= L.nameCap[k];
+  const okId = /^[0-9a-f]{1,3}$/i.test(idS) && parseInt(idS, 16) <= 0x7ff;
+  const bytes = dS ? dS.split(/[\s,]+/) : [];
+  const okData = bytes.length <= 8 && bytes.every((b) => /^[0-9a-f]{1,2}$/i.test(b));
+  $('fn' + k).setAttribute('aria-invalid', !okName); $('fi' + k).setAttribute('aria-invalid', !okId); $('fd' + k).setAttribute('aria-invalid', !okData);
+  if (!(okName && okId && okData)) return;
+  const fr = (S.frames || ORIG).map((f) => ({ name: f.name, id: f.id, data: f.data.slice() }));
+  fr[k] = { name, id: parseInt(idS, 16), data: bytes.map((b) => parseInt(b, 16)) };
+  S.frames = JSON.stringify(fr) === JSON.stringify(ORIG) ? null : fr;
+  save();
+  $('fr' + k).textContent = '0x' + hx(M.canFrameCrc(fr[k].id, fr[k].data), 4);
+  $('fnote').textContent = S.frames ? 'Edited. Run on the SoC to execute the firmware with these frames.' : '';
+  csel = k; cpos = null; renderFrameResults(); renderCrc();
+}
+$('ft').addEventListener('input', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) editFrame(+tr.dataset.k); });
+$('ft').addEventListener('focusin', (e) => selectRow(e.target.closest('tr[data-k]')));
+$('ft').addEventListener('click', (e) => selectRow(e.target.closest('tr[data-k]')));
+function selectRow(tr) {
+  if (!tr || +tr.dataset.k === csel) return;
+  csel = +tr.dataset.k; cpos = null; stopPlay();
+  for (const r of $('ft').querySelectorAll('tr[data-k]')) r.classList.toggle('sel', +r.dataset.k === csel);
+  renderCrc();
+}
+$('fram').onclick = () => {
+  setRunning(false); S.prog = 'can_crc_demo'; $('prog').value = S.prog; build();
+  mode = 'end'; setRunning(true);
+  const wait = () => { if (running) requestAnimationFrame(wait); else { renderFrames(); renderCrc(); $('fnote').textContent = frameSummary(); } };
+  requestAnimationFrame(wait);
+};
+function frameSummary() {
+  const r = frameResults().filter(Boolean); if (!r.length) return '';
+  const ok = r.filter((x) => x.ok).length, m = soc.uartText.match(/speed-up x([\d.]+)/);
+  return `The firmware checked ${r.length} frames: ${ok} match${m ? `, speed-up ×${m[1]}` : ''}. Full output in the terminal at the top.`;
+}
+$('frestore').onclick = () => { S.frames = null; save(); renderFrames(); renderCrc(); renderMods(); };
+
+// ----------------------------------------------------------- verification
+function headless(prog, opt, max) {
+  const p = PROG[prog], s = new M.SoC(Object.assign({ imem: p.imem, dmem: p.dmem }, opt));
+  s.run(max || 2e7); return s;
+}
+function runHazards(mut) {
+  const p = PROG.pipeline_hazards, failPc = p.syms.find((x) => x[1] === 'fail')[0];
+  const s = new M.SoC({ imem: p.imem, dmem: p.dmem, mut });
+  let first = 0;
+  for (let i = 0; i < 20000 && !s.finished; i++) { s.evalComb(); s.clock(); if (!first && s.valid_d && s.pc_d === failPc) first = s.regs[28] || -1; }
+  return { pass: s.finished && s.simCode === 1, timeout: !s.finished, reported: s.simCode >>> 1, first, cycles: s.cycle, tb: s.finished ? s.tbResult() : 'TB_RESULT: TIMEOUT after 20000 cycles' };
+}
+function runChecks() {
+  const d = headless('can_crc_demo', { bpc: 4, uartDiv: 8 });
+  const tx = d.uartText;
+  const m = tx.match(/software (\d+), hardware (\d+)\s+->\s+speed-up x([\d.]+)/), c = tx.match(/pipeline: (\d+) instructions in (\d+) cycles, CPI ([\d.]+)/);
+  const okRows = (tx.match(/0x[0-9A-F]{3}\s+\d+\s+0x[0-9A-F]{4}\s+0x[0-9A-F]{4}\s+0x[0-9A-F]{4}\s+\d+\s+\d+\s+OK/g) || []).length, kat = /0x059E  OK/.test(tx);
+  const hz = runHazards({});
+  const rows = [
+    ['End of simulation (tb_soc.v)', 'cycles=124815 instret=70871', d.tbResult().replace('TB_RESULT: PASS ', '')],
+    ['Known-answer test, CRC("123456789")', '0x059E', kat ? '0x059E' : 'wrong'],
+    ['Frames where SW = HW = reference', '9 / 9', `${okRows} / 9`],
+    ['Software CRC, all frames', '6307 cycles', m ? m[1] + ' cycles' : '?'],
+    ['Hardware CRC, all frames', '868 cycles', m ? m[2] + ' cycles' : '?'],
+    ['Speed-up', '×7.3', m ? '×' + m[3] : '?'],
+    ['Software CRC loop', '5450 instr, CPI 1.2', c ? `${c[1]} instr, CPI ${c[3]}` : '?'],
+    ['Pipeline hazard tests', '22 / 22 pass', hz.pass ? '22 / 22 pass' : 'fail']];
+  const norm = (s) => s.replace(/\s/g, '');
+  $('chk').innerHTML = `<tr><th>Measurement</th><th>Icarus Verilog (README)</th><th>This page</th><th></th></tr>` +
+    rows.map(([a, b, x]) => { const ok = norm(b) === norm(x); return `<tr><td>${esc(a)}</td><td class="n">${esc(b)}</td><td class="n">${esc(x)}</td><td class="${ok ? 'ok' : 'no'}">${ok ? '✓' : '✗'}</td></tr>`; }).join('');
+  const PUB = { 1: [1057, '6.0', 51], 2: [910, '6.9', 100], 4: [868, '7.3', 162], 8: [814, '7.7', 299] };
+  $('dse').innerHTML = [1, 2, 4, 8].map((b) => {
+    const s = b === 4 ? d : headless('can_crc_demo', { bpc: b, uartDiv: 8 });
+    const mm = s.uartText.match(/hardware (\d+)\s+->\s+speed-up x([\d.]+)/), hw = mm ? +mm[1] : 0, [ph, , lut] = PUB[b];
+    return `<div class="row${b === 4 ? ' def' : ''}"><div class="lab">${b} bit${b > 1 ? 's' : ''}/clock<small>${b === 4 ? 'default' : hw === ph ? 'matches README' : 'README: ' + ph}</small></div>` +
+      `<div class="bars"><div class="tr"><i class="${b === 4 ? 'c' : ''}" style="width:${(hw / 1100 * 70).toFixed(1)}%"></i>${fmt(hw)} cycles</div>` +
+      `<div class="tr"><i style="width:${(lut / 300 * 70).toFixed(1)}%"></i>${lut} LUTs</div></div><div class="sp">×${mm ? mm[2] : '?'}</div></div>`;
+  }).join('');
+  $('mt').innerHTML = `<thead><tr><th>Switched off</th><th>First failing check</th><th>Testbench reports</th></tr></thead><tbody>` +
+    MUTS.map((x) => {
+      const r = runHazards({ [x.k]: false });
+      const first = r.first > 0 ? `test ${r.first}: ${TESTS[r.first - 1]}` : r.pass ? 'none' : 'before the first check';
+      return `<tr><td>${esc(x.n)}</td><td>${esc(first)}</td><td class="mono">${r.timeout ? 'TIMEOUT' : r.pass ? 'PASS' : 'FAIL test=' + r.reported}</td></tr>`;
+    }).join('') + '</tbody>';
+}
+const hmut = {};
+$('muts').innerHTML = MUTS.map((x) => `<label class="ck"><input type="checkbox" id="m-${x.k}" checked>${esc(x.n)}</label>`).join('');
+for (const x of MUTS) $('m-' + x.k).onchange = (e) => { hmut[x.k] = e.target.checked; };
+function hazardRun() {
+  const r = runHazards(Object.assign({}, hmut));
+  const firstFail = r.pass ? 99 : r.first > 0 ? r.first : 1;
+  $('tests').innerHTML = TESTS.map((n, i) => {
+    const k = i + 1, cls = r.pass || k < firstFail ? 'p' : k === firstFail ? 'f' : '';
+    return `<div class="${cls}"><b>${k}</b>${esc(n)}</div>`;
+  }).join('');
+  $('hout').textContent = r.pass ? `${r.tb}\nAll 22 tests pass.`
+    : `${r.tb}\nFirst failing check: test ${r.first > 0 ? r.first : '?'}.` + (r.timeout ? ' The failure report never reached SIM_CTRL.' : r.reported !== r.first ? ' Wrong-path code ran after the jump to fail, so the reported number differs.' : '');
+}
+$('hrun').onclick = hazardRun;
+$('hopen').onclick = () => {
+  S.mut = Object.assign({}, hmut); S.prog = 'pipeline_hazards'; $('prog').value = S.prog;
+  setRunning(false); build(); S.speed = Math.min(S.speed, 3); $('speed').value = S.speed; speedLabel();
+  location.hash = '#pipeline';
+};
+
+// -------------------------------------------------------------- memory map
+const MAP = [
+  [0x00000000, 'IMEM', 'fetch', '16 KiB instruction memory', (s) => 'pc_f ' + hx8(s.pc_f)],
+  [0x10000000, 'DMEM', 'R/W', '16 KiB data memory: constants, data, stack', (s) => 'sp ' + hx8(s.regs[2])],
+  [0x20000000, 'GPIO_OUT', 'R/W', 'LEDs', (s) => '0x' + hx(s.gpioOut, 4)],
+  [0x20000004, 'GPIO_IN', 'R', 'Switches (the testbench drives 0x00A5)', (s) => '0x' + hx(s.gpioIn, 4)],
+  [0x20000100, 'UART_TXDATA', 'W', 'Byte to transmit', (s) => s.uBits ? '0x' + hx(s.uByte, 2) : '–'],
+  [0x20000104, 'UART_STATUS', 'R', 'bit 0 = busy', (s) => s.uBits ? '1' : '0'],
+  [0x20000200, 'CYCLE', 'R', 'Clock cycles since reset', (s) => fmt(s.cycle)],
+  [0x20000204, 'INSTRET', 'R', 'Instructions retired since reset', (s) => fmt(s.instret)],
+  [0x20000300, 'CRC_CTRL', 'W', 'bit 0 = clear the CRC register', () => '–'],
+  [0x20000304, 'CRC_DATA', 'W', 'Bits to process, left-aligned; starts the unit', (s) => s.crcRem ? 'shifting 0x' + hx(s.crcSh, 8) : '–'],
+  [0x20000308, 'CRC_NBITS', 'R/W', 'Bits in the next CRC_DATA write, 1 to 32', (s) => String(s.crcNbits)],
+  [0x2000030c, 'CRC_STATUS', 'R', 'bit 0 = busy', (s) => s.crcRem ? `1 (${s.crcRem} bits left)` : '0'],
+  [0x20000310, 'CRC_RESULT', 'R', '15-bit CRC', (s) => '0x' + hx(s.crc, 4)],
+  [0x20000f00, 'SIM_CTRL', 'W', 'End of test: 1 = pass, (n << 1) | 1 = fail in test n', (s) => s.simDone ? '0x' + hx(s.simCode, 8) : '–']];
+$('mm').innerHTML = `<thead><tr><th>Address</th><th>Register</th><th>Access</th><th>Description</th><th>Now</th></tr></thead><tbody>` +
+  MAP.map((r, i) => `<tr><td>${hx8(r[0])}</td><td>${r[1]}</td><td>${r[2]}</td><td>${esc(r[3])}</td><td class="live" id="mv${i}"></td></tr>`).join('') + '</tbody>';
+let logKey = '';
+function renderMap() {
+  MAP.forEach((r, i) => { $('mv' + i).textContent = r[4](soc); });
+  const L2 = soc.ioLog, last = L2[L2.length - 1], key = L2.length + ':' + (last ? last.n + ':' + last.c : '');
+  if (key === logKey) return;
+  logKey = key;
+  $('log').innerHTML = L2.slice(-40).reverse().map((e) =>
+    `<li><span>${fmt(e.c)}</span><span class="${e.we ? 'w' : ''}">${e.we ? 'W' : 'R'}</span><span>${IOREG[e.addr] || hx8(e.addr)}</span><span>0x${hx(e.data, 8)}${e.n > 1 ? ` ×${e.n}` : ''}${IOREG[e.addr] === 'UART_TXDATA' && e.data % 256 >= 32 && e.data % 256 < 127 ? ` '${esc(String.fromCharCode(e.data % 256))}'` : ''}</span></li>`).join('')
+    || '<li><span class="mute">No I/O access yet</span></li>';
+}
+
+// -------------------------------------------------------------------- start
+build();
+renderFrames(); renderCrc(); hazardRun();
+setTimeout(runChecks, 30);
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setRunning(true);
+}
+</script>
+</body>
+</html>
